@@ -2,7 +2,7 @@
 
 Πηγές:
   - https://agia-triada-panorama.gr : νηστεία, συναξαριστής, απόσπασμα π. Συμεών (το `active` της ημέρας)
-  - https://www.saint.gr            : πρώτος άγιος της ημέρας (εικόνα + σύντομη βιογραφία)
+  - https://www.saint.gr            : πρώτος άγιος της ημέρας (εικόνα, στίχοι + πλήρης βιογραφία)
 
 Έξοδος (φάκελος docs/ → GitHub Pages): feed.xml, img/YYYY-MM-DD.jpg, icon.png
 Ιστορικό: data/items.json (κρατά τις τελευταίες KEEP_DAYS μέρες).
@@ -92,26 +92,23 @@ def parse_saint(home):
     url = SAINT_URL + path
     page = fetch(url)
 
+    # στίχοι (πάνω από τη βιογραφία) + πλήρης βιογραφία
+    stixoi = []
+    m = re.search(r'myHeading">Βιογραφία</h2>\s*<p class="w3-center">(.*?)</p>', page, re.S)
+    if m:
+        stixoi = [l for l in clean(m.group(1)).split("\n") if l]
     bio = []
     m = re.search(r'id="Biography"><p class="myReadMore">(.*?)</p>', page, re.S)
     if m:
-        paras = [clean(p) for p in re.split(r"(?:<br\s*/?>\s*){2}", m.group(1))]
-        n = 0
-        for p in filter(None, paras):
-            if n + len(p) > 750:
-                cuts = [x.end() for x in re.finditer(r"[.;!»]\s", p + " ") if n + x.end() <= 750]
-                if cuts:
-                    bio.append(p[:cuts[-1]].strip())
-                break
-            bio.append(p)
-            n += len(p)
+        paras = [clean(p) for p in re.split(r"(?:<br\s*/?>\s*){2,}", m.group(1))]
+        bio = [re.sub(r"\s*\n\s*", " ", p) for p in paras if p]
 
     # εικόνα: η μεγάλη εκδοχή της μικρογραφίας του πρώτου αγίου
     img_url = None
     if "nophoto" not in thumb:
         big = re.sub(r"s\.jpg$", ".jpg", thumb)
         img_url = big if big in page else thumb
-    return {"name": clean(name), "url": url, "img": img_url, "bio": bio}
+    return {"name": clean(name), "url": url, "img": img_url, "stixoi": stixoi, "bio": bio}
 
 
 # ---------------------------------------------------------------- εικόνα (B, τετράγωνη)
@@ -205,8 +202,9 @@ def build_item(now):
         desc.append(f"<h3>✝ Ἀποσπάσματα ἀπό τούς λόγους τοῦ π. Συμεών</h3><blockquote>{body}</blockquote>")
     if saint:
         desc.append(f"<h3>🕯 {e(saint['name'])}</h3>")
+        desc += [f"<p><em>{e(l)}</em></p>" for l in saint.get("stixoi", [])]
         desc += [f"<p>{e(p)}</p>" for p in saint["bio"]]
-        desc.append(f'<p><a href="{saint["url"]}">Διαβάστε περισσότερα για {e(saint["name"])} στο saint.gr →</a></p>')
+        desc.append(f'<p><a href="{saint["url"]}">{e(saint["name"])} στο saint.gr (λειτουργικά κείμενα, εικόνες) →</a></p>')
 
     return {
         "date": iso,
